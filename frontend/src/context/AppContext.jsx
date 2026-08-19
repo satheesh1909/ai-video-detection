@@ -27,6 +27,7 @@ export function AppProvider({ children }) {
   const [feedConnected, setFeedConnected] = useState(false);
 
   const abortRef = useRef(null);
+  const cameraActiveRef = useRef(false);
 
   const pushConfig = useCallback(async (overrides = {}) => {
     const body = {
@@ -152,6 +153,7 @@ export function AppProvider({ children }) {
             setCurrentFrame(payload.frame);
             setCurrentDetections(payload.detections || []);
             setCurrentStats(payload.stats);
+            setErrorMessage(null);
           } catch {
             // skip malformed line
           }
@@ -163,7 +165,13 @@ export function AppProvider({ children }) {
       }
     } finally {
       setFeedConnected(false);
+      const wasAborted = abortRef.current === null; // stopCamera() already cleared it
       abortRef.current = null;
+      if (!wasAborted && cameraActiveRef.current) {
+        setTimeout(() => {
+          if (cameraActiveRef.current) subscribeToFeed();
+        }, 3000);
+      }
     }
   }, []);
 
@@ -176,11 +184,13 @@ export function AppProvider({ children }) {
 
   const startCamera = useCallback(async () => {
     await pushConfig();
+    cameraActiveRef.current = true;
     setCameraActive(true);
     subscribeToFeed();
   }, [pushConfig, subscribeToFeed]);
 
   const stopCamera = useCallback(() => {
+    cameraActiveRef.current = false;
     setCameraActive(false);
     unsubscribeFromFeed();
   }, [unsubscribeFromFeed]);

@@ -28,11 +28,11 @@ function Dashboard() {
           Real-Time Object Detection & Car Analysis
         </h1>
       </header>
-      <div className="flex-1 flex overflow-hidden">
-        <main className="flex-[7] p-4">
+      <div className="flex-1 flex flex-col md:flex-row overflow-auto md:overflow-hidden">
+        <main className="md:flex-[7] p-4 h-[45vh] md:h-auto shrink-0">
           <VideoCanvas />
         </main>
-        <aside className="flex-[3] min-w-[320px] max-w-[420px]">
+        <aside className="md:flex-[3] md:min-w-[320px] md:max-w-[420px]">
           <ControlPanel />
         </aside>
       </div>
