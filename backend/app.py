@@ -21,7 +21,8 @@ class AppState:
         self.stats = stats
         self._lock = threading.Lock()
 
-        self.selected_classes = list(config.YOLO_CLASSES)
+        self.available_classes = []  # populated once the YOLO model loads
+        self.selected_classes = []
         self.confidence_threshold = config.CONFIDENCE_THRESHOLD
         self.fps = config.TARGET_FPS
         self.analyze_cars = True
@@ -33,6 +34,12 @@ class AppState:
         self.latest_detections = None
         self.latest_car_details = []
         self._frame_event = threading.Event()
+
+    def set_available_classes(self, class_names):
+        with self._lock:
+            self.available_classes = list(class_names)
+            if not self.selected_classes:
+                self.selected_classes = list(class_names)
 
     def update_config(self, body):
         with self._lock:
@@ -101,6 +108,11 @@ def create_app(state: AppState):
             "ollama": check_ollama(),
         })
 
+    @app.route("/api/classes")
+    def get_classes():
+        with state._lock:
+            return jsonify({"classes": list(state.available_classes)})
+
     @app.route("/api/config", methods=["POST"])
     def set_config():
         body = request.get_json(force=True, silent=True)
@@ -156,8 +168,10 @@ if __name__ == "__main__":
     from stats import StatsAggregator
 
     state = AppState(StatsAggregator())
+    state.set_available_classes(["car", "person", "dog", "cat"])  # stand-in; real list comes from Detector
     app = create_app(state)
     with app.test_client() as c:
+        print("GET /api/classes ->", c.get("/api/classes").get_json())
         print("GET /api/health ->", c.get("/api/health").get_json())
         print("GET /api/config ->", c.get("/api/config").get_json())
         print("POST /api/config ->", c.post(

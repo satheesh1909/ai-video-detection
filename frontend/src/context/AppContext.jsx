@@ -1,16 +1,16 @@
-import { createContext, useContext, useState, useCallback, useRef } from "react";
+import { createContext, useContext, useState, useCallback, useRef, useEffect } from "react";
 
 const API_BASE = "http://localhost:5000";
-
-export const ALL_CLASSES = [
-  "car", "truck", "bus", "motorcycle", "bicycle",
-  "person", "dog", "cat", "bird",
-];
 
 const AppContext = createContext(null);
 
 export function AppProvider({ children }) {
-  const [selectedClasses, setSelectedClasses] = useState([...ALL_CLASSES]);
+  // The set of recognizable classes isn't predefined in the frontend — it's
+  // fetched from the YOLO model itself via /api/classes (~80 COCO classes),
+  // so the app records whatever it sees rather than a curated shortlist.
+  const [availableClasses, setAvailableClasses] = useState([]);
+  const [classesLoaded, setClassesLoaded] = useState(false);
+  const [selectedClasses, setSelectedClasses] = useState([]);
   const [confidenceThreshold, setConfidenceThreshold] = useState(0.5);
   const [fps, setFps] = useState(15);
   const [analyzeCars, setAnalyzeCars] = useState(true);
@@ -31,11 +31,18 @@ export function AppProvider({ children }) {
 
   const pushConfig = useCallback(async (overrides = {}) => {
     const body = {
-      classes: overrides.classes ?? selectedClasses,
       confidence_threshold: overrides.confidence_threshold ?? confidenceThreshold,
       fps: overrides.fps ?? fps,
       analyze_cars: overrides.analyze_cars ?? analyzeCars,
     };
+    // Only send "classes" once we know the real list (from /api/classes) or
+    // the caller explicitly provided one — otherwise we'd overwrite the
+    // backend's full-class default with an empty array before it loads.
+    if (overrides.classes !== undefined) {
+      body.classes = overrides.classes;
+    } else if (classesLoaded) {
+      body.classes = selectedClasses;
+    }
     try {
       await fetch(`${API_BASE}/api/config`, {
         method: "POST",
@@ -45,7 +52,21 @@ export function AppProvider({ children }) {
     } catch {
       setErrorMessage("Failed to reach backend to update config.");
     }
-  }, [selectedClasses, confidenceThreshold, fps, analyzeCars]);
+  }, [selectedClasses, confidenceThreshold, fps, analyzeCars, classesLoaded]);
+
+  const fetchClasses = useCallback(async () => {
+    try {
+      const res = await fetch(`${API_BASE}/api/classes`);
+      const data = await res.json();
+      if (data.classes && data.classes.length) {
+        setAvailableClasses(data.classes);
+        setSelectedClasses((prev) => (prev.length ? prev : data.classes));
+        setClassesLoaded(true);
+      }
+    } catch {
+      // health polling will surface the connectivity error
+    }
+  }, []);
 
   const toggleClass = useCallback((className) => {
     setSelectedClasses((prev) => {
@@ -58,9 +79,9 @@ export function AppProvider({ children }) {
   }, [pushConfig]);
 
   const selectAllClasses = useCallback(() => {
-    setSelectedClasses([...ALL_CLASSES]);
-    pushConfig({ classes: [...ALL_CLASSES] });
-  }, [pushConfig]);
+    setSelectedClasses([...availableClasses]);
+    pushConfig({ classes: [...availableClasses] });
+  }, [pushConfig, availableClasses]);
 
   const deselectAllClasses = useCallback(() => {
     setSelectedClasses([]);
@@ -105,6 +126,10 @@ export function AppProvider({ children }) {
       // health polling will surface the connectivity error
     }
   }, []);
+
+  useEffect(() => {
+    fetchClasses();
+  }, [fetchClasses]);
 
   const resetStats = useCallback(async () => {
     await fetch(`${API_BASE}/api/stats/reset`, { method: "POST" });
@@ -196,7 +221,8 @@ export function AppProvider({ children }) {
   }, [unsubscribeFromFeed]);
 
   const value = {
-    selectedClasses, confidenceThreshold, fps, analyzeCars, mirrorVideo, cameraActive,
+    availableClasses, classesLoaded, selectedClasses,
+    confidenceThreshold, fps, analyzeCars, mirrorVideo, cameraActive,
     currentFrame, currentDetections, currentStats, healthStatus, errorMessage, feedConnected,
     toggleClass, selectAllClasses, deselectAllClasses,
     setConfidenceThreshold: updateConfidenceThreshold,

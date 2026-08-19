@@ -1,18 +1,21 @@
 """Small helpers shared across the pipeline."""
+import colorsys
+import zlib
+
 import cv2
 
-CLASS_COLORS = {
-    "car": (0, 200, 0),
-    "truck": (0, 150, 255),
-    "bus": (0, 100, 255),
-    "motorcycle": (255, 150, 0),
-    "bicycle": (255, 200, 0),
-    "person": (255, 0, 150),
-    "dog": (200, 0, 255),
-    "cat": (150, 0, 200),
-    "bird": (0, 255, 255),
-}
-DEFAULT_COLOR = (200, 200, 200)
+_color_cache = {}
+
+
+def class_color(class_name):
+    """Deterministic, visually distinct BGR color for any class name — no
+    hardcoded palette needed since the model can report any of ~80
+    COCO classes, not a fixed curated set."""
+    if class_name not in _color_cache:
+        hue = (zlib.crc32(class_name.encode()) % 360) / 360.0
+        r, g, b = colorsys.hsv_to_rgb(hue, 0.65, 1.0)
+        _color_cache[class_name] = (int(b * 255), int(g * 255), int(r * 255))
+    return _color_cache[class_name]
 
 
 def draw_detections(frame, detections, car_lookup=None):
@@ -21,7 +24,7 @@ def draw_detections(frame, detections, car_lookup=None):
     car_lookup = car_lookup or {}
     for det in detections:
         x1, y1, x2, y2 = det["bbox"]
-        color = CLASS_COLORS.get(det["class"], DEFAULT_COLOR)
+        color = class_color(det["class"])
         label = f"{det['class']} {det['confidence']:.2f}"
 
         car_info = car_lookup.get(det["id"])

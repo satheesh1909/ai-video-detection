@@ -109,7 +109,9 @@ def main():
 
     log.info("Loading YOLO model...")
     detector = Detector()
+    state.set_available_classes(detector.class_names)
     state.yolo_loaded = True
+    log.info(f"YOLO recognizes {len(detector.class_names)} classes")
 
     analyzer = CarAnalyzer()
     car_worker = CarAnalysisWorker(analyzer)

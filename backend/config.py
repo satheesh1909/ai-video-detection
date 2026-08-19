@@ -12,10 +12,10 @@ CONFIDENCE_THRESHOLD = 0.5
 IOU_THRESHOLD = 0.45
 DEVICE = "cuda"
 
-YOLO_CLASSES = [
-    "car", "truck", "bus", "motorcycle", "bicycle",
-    "person", "dog", "cat", "bird",
-]
+# No hardcoded class list: the app detects and records every class the
+# YOLO model knows out of the box (see Detector.class_names) rather than a
+# curated subset. The "classes" filter in AppState is populated from that
+# at startup and can be narrowed at runtime via the API/UI.
 
 # Ollama
 # NOTE: qwen2-vl is not pulled on this machine. qwen3.5:4b is available

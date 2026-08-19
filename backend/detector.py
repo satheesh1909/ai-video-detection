@@ -16,6 +16,12 @@ class Detector:
         self.iou = iou
         self._frame_counter = 0
 
+    @property
+    def class_names(self):
+        """All object classes this model can recognize, in id order —
+        queried from the model itself rather than a hardcoded list."""
+        return [self.model.names[i] for i in sorted(self.model.names)]
+
     def detect(self, frame, classes=None, confidence=None):
         """Run inference on a frame. `classes` is an optional list of class
         name strings to filter to (e.g. ["car", "person"]). `confidence`
@@ -73,7 +79,7 @@ if __name__ == "__main__":
         if frame is None:
             print("FAIL: no frame captured")
         else:
-            result = detector.detect(frame, classes=config.YOLO_CLASSES)
+            result = detector.detect(frame)  # no class filter: detect anything the model knows
             print(f"OK: {len(result['detections'])} detections in {result['inference_time_ms']}ms")
             for d in result["detections"]:
                 print(f"  {d['class']} conf={d['confidence']} bbox={d['bbox']}")

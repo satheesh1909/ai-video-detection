@@ -42,11 +42,23 @@ per-car result cache (see `CarAnalyzer`/`CarAnalysisWorker` in
 Starts the capture loop and the Flask API on `http://localhost:5000`.
 Ctrl+C for a graceful shutdown (releases the camera, flushes the CSV log).
 
+## Object classes
+
+No curated class list — the app detects everything the loaded YOLO model
+knows (`Detector.class_names`, ~80 COCO categories for `yolov8n.pt`), and
+`GET /api/classes` reports that live from the model rather than a
+hardcoded list anywhere in the code. `AppState.selected_classes` seeds
+from it at startup and can be narrowed via `POST /api/config`. Box/label
+colors are generated deterministically per class name (hash → hue, see
+`utils.class_color`) instead of a fixed palette, since the class set isn't
+fixed-size anymore.
+
 ## Endpoints
 
-See `app.py` — `/api/health`, `/api/config` (GET/POST), `/api/stats`,
-`/api/stats/reset`, `/api/export` (POST, `{"format": "csv"|"json"}`),
-`/api/feed` (newline-delimited JSON stream of frame + detections + stats).
+See `app.py` — `/api/health`, `/api/classes`, `/api/config` (GET/POST),
+`/api/stats`, `/api/stats/reset`, `/api/export` (POST,
+`{"format": "csv"|"json"}`), `/api/feed` (newline-delimited JSON stream of
+frame + detections + stats).
 
 ## Standalone component tests
 

@@ -4,6 +4,13 @@ Live camera object detection (YOLOv8 on GPU) with car model/color
 classification via a local vision model through Ollama. Two-panel React
 dashboard: live annotated video feed + controls/stats.
 
+Recognition is open-set, not a curated shortlist: the app detects and
+records every class the YOLO model knows (~80 COCO categories — people,
+vehicles, animals, furniture, electronics, food, etc.), queried live from
+the model via `GET /api/classes` rather than hardcoded anywhere. The
+"Object Types" panel is a filter over what's recorded/displayed, seeded
+from that full list.
+
 ## Status
 
 Fully built and verified end-to-end (camera → GPU detection → async car
@@ -59,3 +66,9 @@ layout at mobile/tablet/desktop widths.
 **Not yet verified**: car model/color accuracy against a real car (point
 the camera at one and check the label), and no test suite exists — testing
 so far is manual/scripted smoke testing per component, not automated.
+
+Open-set detection (all 80 COCO classes, dynamic `/api/classes` +
+scrollable/filterable UI instead of a hardcoded 9-item list) was added
+after initial build and verified live: the app picked up "bottle" —
+a class never in the original curated list — with its own
+auto-generated color, alongside "person".
