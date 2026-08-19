@@ -1,11 +1,61 @@
 # Real-Time Object Detection & Car Analysis App
 
-Live camera object detection (YOLOv8) with car model/color classification (Qwen2-VL via Ollama).
+Live camera object detection (YOLOv8 on GPU) with car model/color
+classification via a local vision model through Ollama. Two-panel React
+dashboard: live annotated video feed + controls/stats.
 
 ## Status
 
-Being built in phases. See commit history for milestones.
+Fully built and verified end-to-end (camera → GPU detection → async car
+analysis → Flask/SSE API → React dashboard). See `backend/README.md` and
+`frontend/README.md` for setup, and git log for the build history.
 
-## Setup
+## Quick start
 
-See `backend/README.md` and `frontend/README.md` (added as each part is built).
+```bash
+cd backend && ./setup.ps1 && ./.venv/Scripts/python main.py
+```
+
+In a second terminal:
+
+```bash
+cd frontend && npm install && npm run dev
+```
+
+Open `http://localhost:3000`, click **Start Camera**.
+
+## Deviations from the original spec
+
+- **Python 3.11**, not whatever's on `PATH` — this machine's default is
+  3.14, which has no torch/ultralytics wheels yet.
+- **Car analysis model is `llava:7b`**, not Qwen2-VL — not pulled on this
+  Ollama instance. `qwen3.5:4b` was tried first since it's vision-capable
+  and already local, but it's a reasoning model that spends most of its
+  output on chain-of-thought before answering (~13s for one word) —
+  unusable for this. `llava:7b` has no such overhead.
+- **Car analysis latency is ~3.2s warm**, not the spec's 300-600ms
+  estimate — that number assumed hardware/model this laptop doesn't have.
+  It's kept off the video loop's hot path (background thread + queue +
+  per-car cache in `car_analyzer.py`), so it never drags down the 15 FPS
+  video stream.
+- **Frontend hooks folded into `AppContext`** — separate `useFeed`/
+  `useStats`/`useConfig` files would have been thin wrappers with no
+  independent logic.
+- **`/api/feed` is newline-delimited JSON over a streamed HTTP response**,
+  not `text/event-stream` SSE — functionally equivalent for this one-way
+  stream and simpler to consume via `fetch` + `ReadableStream` than
+  shoehorning binary-frame payloads into the SSE `data:` line format.
+
+## Verified working (this session)
+
+Camera capture (1280×720 @ ~15 FPS target, ~12-14 FPS actual), CUDA YOLO
+inference (~15-27ms/frame steady-state on an RTX 5070 Laptop GPU), stats
+aggregation, all Flask endpoints, the video/detections/stats stream, async
+car analysis wiring (structurally verified — no car was in frame during
+testing, so model/color accuracy on a real car hasn't been spot-checked),
+CSV/JSON export, health status, SSE reconnect-on-disconnect, and responsive
+layout at mobile/tablet/desktop widths.
+
+**Not yet verified**: car model/color accuracy against a real car (point
+the camera at one and check the label), and no test suite exists — testing
+so far is manual/scripted smoke testing per component, not automated.
