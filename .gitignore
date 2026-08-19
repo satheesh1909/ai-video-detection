@@ -2,9 +2,11 @@
 venv/
 __pycache__/
 *.pyc
-backend/logs/*.csv
+backend/logs/
 node_modules/
 frontend/dist/
 frontend/build/
 .env
 *.log
+*.pt
+*.onnx
