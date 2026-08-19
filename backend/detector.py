@@ -16,9 +16,10 @@ class Detector:
         self.iou = iou
         self._frame_counter = 0
 
-    def detect(self, frame, classes=None):
+    def detect(self, frame, classes=None, confidence=None):
         """Run inference on a frame. `classes` is an optional list of class
-        name strings to filter to (e.g. ["car", "person"])."""
+        name strings to filter to (e.g. ["car", "person"]). `confidence`
+        overrides the instance default threshold for this call."""
         start = time.perf_counter()
 
         class_ids = None
@@ -28,7 +29,7 @@ class Detector:
 
         results = self.model.predict(
             frame,
-            conf=self.confidence,
+            conf=confidence if confidence is not None else self.confidence,
             iou=self.iou,
             device=self.device,
             classes=class_ids,
