@@ -103,3 +103,15 @@ stale browser tab left open from much earlier in a long session can keep
 running its old JS and issue its own requests independently — if a
 camera switch looks like it reverted on its own, check for a duplicate
 tab before suspecting the switch logic.
+
+Switched the detection model from `yolov8n` (nano) to `yolov8s` (small)
+after a user-reported accuracy problem: a yogurt cup and a spoon weren't
+being recognized. Diagnosed with the model's own confidence scores rather
+than guessing — nano saw the cup but never above 0.23 confidence across
+10 live frames (the display threshold is 0.5, so it never appeared);
+small hit 0.51-0.75 in 9 of those 10 frames. Speed cost was negligible
+(~15ms either way on this GPU — the model isn't the bottleneck at this
+scale), so it was a clear win. One thing the swap doesn't fix: a Coke can
+was also reported as unrecognized, but "can" isn't one of COCO's 80
+classes at any model size — that's a vocabulary limit, not an accuracy
+one.

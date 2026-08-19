@@ -7,7 +7,14 @@ CAMERA_HEIGHT = 720
 TARGET_FPS = 15
 
 # YOLO
-YOLO_MODEL = "yolov8n.pt"
+# yolov8n (nano) was the initial choice for raw speed, but measured
+# ~15ms/frame on this GPU either way (nano vs small) — plenty of headroom
+# under the 66ms budget for 15 FPS, so there's no real speed cost to the
+# more accurate model. Switched to yolov8s (small) after a 10-frame
+# side-by-side: a yogurt cup that yolov8n never got above 0.23 confidence
+# (never clears the 0.5 threshold below) hit 0.51-0.75 with yolov8s in
+# 9/10 frames; a spoon went from missed half the time to reliably caught.
+YOLO_MODEL = "yolov8s.pt"
 CONFIDENCE_THRESHOLD = 0.5
 IOU_THRESHOLD = 0.45
 DEVICE = "cuda"

@@ -42,10 +42,24 @@ per-car result cache (see `CarAnalyzer`/`CarAnalysisWorker` in
 Starts the capture loop and the Flask API on `http://localhost:5000`.
 Ctrl+C for a graceful shutdown (releases the camera, flushes the CSV log).
 
+## Model size (nano vs small)
+
+Started on `yolov8n` (nano) for raw speed, switched to `yolov8s` (small)
+after real accuracy problems on small/everyday objects — see
+`config.py`'s comment for the numbers. On this GPU both run at ~15ms/frame
+(the model isn't the bottleneck at this scale), so there was no real
+speed cost to the more accurate one. If you need to go back to nano for
+a slower GPU, change `YOLO_MODEL` in `config.py`; larger objects (people,
+vehicles, furniture) are usually fine on nano — it's small/textureless
+objects (cutlery, cups, phones) that benefit most from the upgrade.
+Neither size fixes categories that don't exist in COCO's 80 classes at
+all (e.g. there's no "can" — a Coke can will never be labeled correctly,
+regardless of model size).
+
 ## Object classes
 
 No curated class list — the app detects everything the loaded YOLO model
-knows (`Detector.class_names`, ~80 COCO categories for `yolov8n.pt`), and
+knows (`Detector.class_names`, ~80 COCO categories), and
 `GET /api/classes` reports that live from the model rather than a
 hardcoded list anywhere in the code. `AppState.selected_classes` seeds
 from it at startup and can be narrowed via `POST /api/config`. Box/label

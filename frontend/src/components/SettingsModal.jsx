@@ -44,7 +44,7 @@ export default function SettingsModal({ open, onClose }) {
         </p>
         <div className="text-xs text-gray-300 space-y-1">
           <div>Camera resolution: 1280×720</div>
-          <div>YOLO model: yolov8n (nano)</div>
+          <div>YOLO model: yolov8s (small)</div>
           <div>Ollama model: llava:7b</div>
           <div>Log directory: backend/logs/</div>
         </div>
