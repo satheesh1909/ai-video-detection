@@ -48,7 +48,14 @@ class CarAnalysisWorker:
             except queue.Empty:
                 continue
             try:
-                self.analyzer.analyze(frame, detection)
+                result = self.analyzer.analyze(frame, detection)
+                if result["cached"]:
+                    log.debug(f"Car analysis cache hit: {result['model']} ({result['color']})")
+                else:
+                    log.info(
+                        f"Ollama car analysis: {result['model']} ({result['color']}) "
+                        f"in {result['analysis_time_ms']:.0f}ms [model={self.analyzer.model}]"
+                    )
             except Exception:
                 log.exception("Car analysis failed")
 
@@ -114,6 +121,7 @@ def main():
     log.info(f"YOLO recognizes {len(detector.class_names)} classes")
 
     analyzer = CarAnalyzer()
+    log.info(f"Car analysis will use Ollama model '{analyzer.model}' at {analyzer.base_url}")
     car_worker = CarAnalysisWorker(analyzer)
     car_worker.start()
 
