@@ -1,0 +1,10 @@
+.venv/
+venv/
+__pycache__/
+*.pyc
+backend/logs/*.csv
+node_modules/
+frontend/dist/
+frontend/build/
+.env
+*.log
