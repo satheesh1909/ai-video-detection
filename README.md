@@ -87,3 +87,19 @@ column schema changed (added `track_id`), so `stats.append_to_log_file()`
 now detects a header mismatch against an existing `detections.csv` and
 archives the old file by timestamp instead of corrupting it with
 misaligned columns.
+
+Multi-camera support was added next: `backend/camera.py` now enumerates
+connected cameras by real device name (via `pygrabber`, reading the same
+DirectShow list OpenCV indexes from), and the Settings modal has a live
+picker. Switching happens through the capture loop (not the Flask request
+thread — `VideoCapture` objects aren't thread-safe to touch from outside
+it), so the frontend requests a switch and polls briefly until it lands.
+Verified live on this machine with a laptop's built-in "Integrated
+Camera" (index 0) and a plugged-in "Logi C270 HD WebCam" (index 1) —
+captured a frame before and after switching through the actual UI
+dropdown (not just the API directly) and confirmed the video itself
+changed. One thing worth knowing if you're testing this yourself: a
+stale browser tab left open from much earlier in a long session can keep
+running its old JS and issue its own requests independently — if a
+camera switch looks like it reverted on its own, check for a duplicate
+tab before suspecting the switch logic.

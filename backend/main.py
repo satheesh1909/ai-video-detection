@@ -4,7 +4,7 @@ import queue
 import threading
 import time
 
-from camera import Camera
+from camera import Camera, list_cameras
 from car_analyzer import CarAnalyzer
 from detector import Detector
 from stats import StatsAggregator
@@ -66,6 +66,17 @@ def capture_loop(state: AppState, camera: Camera, detector: Detector, stats: Sta
     last_log_flush = time.time()
 
     while not stop_event.is_set():
+        requested = state.take_requested_camera()
+        if requested is not None and requested != camera.camera_id:
+            log.info(f"Switching camera to id {requested}...")
+            try:
+                camera.switch_to(requested)
+                state.camera_switched(requested)
+                log.info(f"Camera switched to id {requested}")
+            except Exception as e:
+                state.camera_switched(camera.camera_id, error=str(e))
+                log.exception(f"Failed to switch to camera {requested}, staying on {camera.camera_id}")
+
         frame = camera.capture_frame()
         if frame is None:
             log.warning("Empty frame from camera, retrying")
@@ -129,6 +140,8 @@ def main():
     camera = Camera()
     camera.initialize()
     state.camera_ready = True
+    state.set_available_cameras(list_cameras(), camera.camera_id)
+    log.info(f"Available cameras: {state.available_cameras}")
 
     flask_app = create_app(state)
     flask_thread = threading.Thread(

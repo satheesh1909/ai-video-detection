@@ -30,6 +30,11 @@ class AppState:
         self.camera_ready = False
         self.yolo_loaded = False
 
+        self.available_cameras = []   # [{"id": int, "name": str}, ...], set at startup
+        self.camera_id = config.CAMERA_ID
+        self.requested_camera_id = None  # capture_loop watches this and performs the actual switch
+        self.camera_error = None
+
         self.latest_frame_jpeg = None
         self.latest_detections = None
         self.latest_car_details = []
@@ -40,6 +45,30 @@ class AppState:
             self.available_classes = list(class_names)
             if not self.selected_classes:
                 self.selected_classes = list(class_names)
+
+    def set_available_cameras(self, cameras, current_id):
+        with self._lock:
+            self.available_cameras = list(cameras)
+            self.camera_id = current_id
+
+    def request_camera(self, camera_id):
+        with self._lock:
+            self.requested_camera_id = camera_id
+            self.camera_error = None
+
+    def take_requested_camera(self):
+        """Called from the capture loop: returns and clears a pending
+        camera switch request, or None if none is pending."""
+        with self._lock:
+            req = self.requested_camera_id
+            self.requested_camera_id = None
+            return req
+
+    def camera_switched(self, camera_id, error=None):
+        with self._lock:
+            if error is None:
+                self.camera_id = camera_id
+            self.camera_error = error
 
     def update_config(self, body):
         with self._lock:
@@ -113,6 +142,23 @@ def create_app(state: AppState):
         with state._lock:
             return jsonify({"classes": list(state.available_classes)})
 
+    @app.route("/api/cameras")
+    def get_cameras():
+        with state._lock:
+            return jsonify({
+                "cameras": list(state.available_cameras),
+                "current": state.camera_id,
+                "error": state.camera_error,
+            })
+
+    @app.route("/api/camera", methods=["POST"])
+    def set_camera():
+        body = request.get_json(force=True, silent=True)
+        if body is None or "camera_id" not in body:
+            return jsonify({"error": "body must include camera_id"}), 400
+        state.request_camera(int(body["camera_id"]))
+        return jsonify({"status": "switching"})
+
     @app.route("/api/config", methods=["POST"])
     def set_config():
         body = request.get_json(force=True, silent=True)
@@ -170,8 +216,11 @@ if __name__ == "__main__":
     state = AppState(StatsAggregator())
     state.set_available_classes(["car", "person", "dog", "cat"])  # stand-in; real list comes from Detector
     app = create_app(state)
+    state.set_available_cameras([{"id": 0, "name": "Integrated Camera"}, {"id": 1, "name": "Logi C270 HD WebCam"}], 0)
     with app.test_client() as c:
         print("GET /api/classes ->", c.get("/api/classes").get_json())
+        print("GET /api/cameras ->", c.get("/api/cameras").get_json())
+        print("POST /api/camera ->", c.post("/api/camera", json={"camera_id": 1}).get_json())
         print("GET /api/health ->", c.get("/api/health").get_json())
         print("GET /api/config ->", c.get("/api/config").get_json())
         print("POST /api/config ->", c.post(

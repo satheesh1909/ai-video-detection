@@ -11,6 +11,9 @@ export function AppProvider({ children }) {
   const [availableClasses, setAvailableClasses] = useState([]);
   const [classesLoaded, setClassesLoaded] = useState(false);
   const [selectedClasses, setSelectedClasses] = useState([]);
+  const [cameras, setCameras] = useState([]);
+  const [currentCameraId, setCurrentCameraId] = useState(null);
+  const [cameraSwitching, setCameraSwitching] = useState(false);
   const [confidenceThreshold, setConfidenceThreshold] = useState(0.5);
   const [fps, setFps] = useState(15);
   const [analyzeCars, setAnalyzeCars] = useState(true);
@@ -131,6 +134,53 @@ export function AppProvider({ children }) {
     fetchClasses();
   }, [fetchClasses]);
 
+  const fetchCameras = useCallback(async () => {
+    try {
+      const res = await fetch(`${API_BASE}/api/cameras`);
+      const data = await res.json();
+      setCameras(data.cameras || []);
+      setCurrentCameraId(data.current);
+      if (data.error) setErrorMessage(`Camera error: ${data.error}`);
+    } catch {
+      // health polling will surface the connectivity error
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchCameras();
+  }, [fetchCameras]);
+
+  const switchCamera = useCallback(async (cameraId) => {
+    setCameraSwitching(true);
+    try {
+      await fetch(`${API_BASE}/api/camera`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ camera_id: cameraId }),
+      });
+      // The switch happens on the backend's next capture loop tick, not
+      // synchronously with this request — poll briefly until it lands.
+      for (let attempt = 0; attempt < 8; attempt++) {
+        await new Promise((r) => setTimeout(r, 400));
+        const res = await fetch(`${API_BASE}/api/cameras`);
+        const data = await res.json();
+        if (data.error) {
+          setErrorMessage(`Couldn't switch camera: ${data.error}`);
+          setCurrentCameraId(data.current);
+          break;
+        }
+        if (data.current === cameraId) {
+          setCurrentCameraId(data.current);
+          break;
+        }
+      }
+    } catch {
+      setErrorMessage("Failed to reach backend to switch camera.");
+    } finally {
+      setCameraSwitching(false);
+    }
+  }, []);
+
   const resetStats = useCallback(async () => {
     await fetch(`${API_BASE}/api/stats/reset`, { method: "POST" });
     fetchStats();
@@ -222,6 +272,7 @@ export function AppProvider({ children }) {
 
   const value = {
     availableClasses, classesLoaded, selectedClasses,
+    cameras, currentCameraId, cameraSwitching, switchCamera,
     confidenceThreshold, fps, analyzeCars, mirrorVideo, cameraActive,
     currentFrame, currentDetections, currentStats, healthStatus, errorMessage, feedConnected,
     toggleClass, selectAllClasses, deselectAllClasses,

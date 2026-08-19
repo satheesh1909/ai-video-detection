@@ -76,9 +76,28 @@ The `lap` package (ByteTrack's linear-assignment dependency) is in
 will auto-install it on first `track()` call, but running `setup.ps1`
 avoids that first-run delay.
 
+## Multiple cameras
+
+`camera.list_cameras()` enumerates connected cameras with their real
+device names (e.g. "Logi C270 HD WebCam") via `pygrabber`, which reads the
+same DirectShow device list OpenCV's `CAP_DSHOW` backend indexes from —
+so the ids line up. Falls back to generic "Camera N" names by probing
+indices with cv2 if `pygrabber` isn't installed.
+
+Switching cameras at runtime doesn't happen synchronously in the Flask
+request thread — `Camera` objects aren't safe to touch from a thread that
+isn't running the capture loop. `POST /api/camera` just records the
+request (`AppState.request_camera`); the capture loop picks it up on its
+next iteration, calls `Camera.switch_to()` (releases the old device,
+opens the new one, same resolution/fps), and reports success or failure
+back through `AppState.camera_switched`. `GET /api/cameras` reflects
+whichever camera is actually active, which callers should poll briefly
+after a switch request rather than assume it landed immediately.
+
 ## Endpoints
 
-See `app.py` — `/api/health`, `/api/classes`, `/api/config` (GET/POST),
+See `app.py` — `/api/health`, `/api/classes`, `/api/cameras`,
+`/api/camera` (POST, `{"camera_id": N}`), `/api/config` (GET/POST),
 `/api/stats`, `/api/stats/reset`, `/api/export` (POST,
 `{"format": "csv"|"json"}`), `/api/feed` (newline-delimited JSON stream of
 frame + detections + stats).
