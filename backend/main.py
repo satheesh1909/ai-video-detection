@@ -1,9 +1,11 @@
 """Entry point: wires camera + detector + stats + Flask API together."""
 import logging
+import queue
 import threading
 import time
 
 from camera import Camera
+from car_analyzer import CarAnalyzer
 from detector import Detector
 from stats import StatsAggregator
 from app import AppState, create_app
@@ -13,9 +15,46 @@ import config
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 log = logging.getLogger("main")
 
+CAR_CLASSES = {"car", "truck", "bus"}
+
+
+class CarAnalysisWorker:
+    """Runs car crops through Ollama on a background thread so the video
+    loop never blocks on it. Results land in the CarAnalyzer's own cache;
+    the capture loop reads them back via analyzer.peek()."""
+
+    def __init__(self, analyzer: CarAnalyzer, maxsize=config.ANALYZE_TOP_N_CARS * 2):
+        self.analyzer = analyzer
+        self.queue = queue.Queue(maxsize=maxsize)
+        self._stop = threading.Event()
+        self._thread = threading.Thread(target=self._run, daemon=True)
+
+    def start(self):
+        self._thread.start()
+
+    def stop(self):
+        self._stop.set()
+
+    def submit(self, frame, detection):
+        try:
+            self.queue.put_nowait((frame, detection))
+        except queue.Full:
+            pass  # drop; a fresher frame will be along shortly
+
+    def _run(self):
+        while not self._stop.is_set():
+            try:
+                frame, detection = self.queue.get(timeout=0.5)
+            except queue.Empty:
+                continue
+            try:
+                self.analyzer.analyze(frame, detection)
+            except Exception:
+                log.exception("Car analysis failed")
+
 
 def capture_loop(state: AppState, camera: Camera, detector: Detector, stats: StatsAggregator,
-                  stop_event: threading.Event):
+                  car_worker: CarAnalysisWorker, analyzer: CarAnalyzer, stop_event: threading.Event):
     log.info("Capture loop starting")
     last_log_flush = time.time()
 
@@ -29,9 +68,21 @@ def capture_loop(state: AppState, camera: Camera, detector: Detector, stats: Sta
         cfg = state.config_snapshot()
         result = detector.detect(frame, classes=cfg["classes"], confidence=cfg["confidence_threshold"])
 
-        # Car analysis is wired in a later phase; empty for now.
-        car_details = []
         car_lookup = {}
+        car_details = []
+        car_dets = [d for d in result["detections"] if d["class"] in CAR_CLASSES]
+
+        if cfg["analyze_cars"] and car_dets:
+            car_dets.sort(key=lambda d: d["confidence"], reverse=True)
+            top_cars = [d for d in car_dets if d["confidence"] >= config.CAR_CONFIDENCE_MIN][:config.ANALYZE_TOP_N_CARS]
+            for det in top_cars:
+                car_worker.submit(frame.copy(), det)
+
+            for det in car_dets:
+                cached = analyzer.peek(det)
+                if cached is not None:
+                    car_lookup[det["id"]] = cached
+                    car_details.append({**cached, "car_id": det["id"]})
 
         annotated = utils.draw_detections(frame.copy(), result["detections"], car_lookup)
         jpeg_bytes = utils.encode_jpeg(annotated)
@@ -60,6 +111,10 @@ def main():
     detector = Detector()
     state.yolo_loaded = True
 
+    analyzer = CarAnalyzer()
+    car_worker = CarAnalysisWorker(analyzer)
+    car_worker.start()
+
     log.info("Opening camera...")
     camera = Camera()
     camera.initialize()
@@ -76,11 +131,12 @@ def main():
 
     stop_event = threading.Event()
     try:
-        capture_loop(state, camera, detector, stats, stop_event)
+        capture_loop(state, camera, detector, stats, car_worker, analyzer, stop_event)
     except KeyboardInterrupt:
         log.info("Shutting down (Ctrl+C)...")
     finally:
         stop_event.set()
+        car_worker.stop()
         stats.append_to_log_file()
         camera.release()
         log.info("Camera released, exiting")

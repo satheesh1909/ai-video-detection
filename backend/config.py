@@ -18,9 +18,20 @@ YOLO_CLASSES = [
 ]
 
 # Ollama
+# NOTE: qwen2-vl is not pulled on this machine. qwen3.5:4b is available
+# and vision-capable but is a reasoning model that burns most of its
+# output budget on chain-of-thought before answering (~13s for one word),
+# which is unusable for real-time labeling. llava:7b is vision-only, no
+# reasoning overhead, and already pulled locally.
+# Measured warm latency for llava:7b on this GPU is ~3.2s per crop (not
+# the 300-600ms the original spec assumed for Qwen2-VL) — local 7B VLM
+# inference is just slower than that on an 8GB laptop GPU. Timeout is set
+# with margin above the observed warm latency; the per-car result cache
+# (see car_analyzer.CarAnalyzer) keeps this off the hot path so it never
+# blocks the video loop.
 OLLAMA_BASE_URL = "http://localhost:11434"
-OLLAMA_MODEL = "qwen2-vl"
-OLLAMA_TIMEOUT_SECONDS = 2
+OLLAMA_MODEL = "llava:7b"
+OLLAMA_TIMEOUT_SECONDS = 8
 
 # Flask
 FLASK_HOST = "0.0.0.0"
