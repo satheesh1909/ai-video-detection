@@ -23,9 +23,15 @@ class Detector:
         return [self.model.names[i] for i in sorted(self.model.names)]
 
     def detect(self, frame, classes=None, confidence=None):
-        """Run inference on a frame. `classes` is an optional list of class
-        name strings to filter to (e.g. ["car", "person"]). `confidence`
-        overrides the instance default threshold for this call."""
+        """Run tracked inference on a frame. `classes` is an optional list
+        of class name strings to filter to (e.g. ["car", "person"]).
+        `confidence` overrides the instance default threshold for this
+        call. Uses YOLO's built-in ByteTrack (persist=True) so each
+        physical object keeps a stable `track_id` across consecutive
+        frames — that's what lets callers count "3 people" instead of
+        "300 person detections" for one person standing in frame. An
+        object that leaves and re-enters gets a new id; this is motion/
+        position tracking, not identity recognition (no biometrics)."""
         start = time.perf_counter()
 
         class_ids = None
@@ -33,12 +39,14 @@ class Detector:
             name_to_id = {v: k for k, v in self.model.names.items()}
             class_ids = [name_to_id[c] for c in classes if c in name_to_id]
 
-        results = self.model.predict(
+        results = self.model.track(
             frame,
             conf=confidence if confidence is not None else self.confidence,
             iou=self.iou,
             device=self.device,
             classes=class_ids,
+            persist=True,
+            tracker="bytetrack.yaml",
             verbose=False,
         )[0]
 
@@ -46,6 +54,7 @@ class Detector:
         self._frame_counter += 1
 
         detections = []
+        track_ids = results.boxes.id
         for i, box in enumerate(results.boxes):
             x1, y1, x2, y2 = box.xyxy[0].tolist()
             cls_id = int(box.cls[0].item())
@@ -54,6 +63,7 @@ class Detector:
             area = (x2 - x1) * (y2 - y1)
             detections.append({
                 "id": f"det_{self._frame_counter:06d}_{i:03d}",
+                "track_id": int(track_ids[i].item()) if track_ids is not None else None,
                 "class": self.model.names[cls_id],
                 "confidence": round(conf, 4),
                 "bbox": [round(x1), round(y1), round(x2), round(y2)],

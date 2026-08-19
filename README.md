@@ -72,3 +72,18 @@ scrollable/filterable UI instead of a hardcoded 9-item list) was added
 after initial build and verified live: the app picked up "bottle" —
 a class never in the original curated list — with its own
 auto-generated color, alongside "person".
+
+Object tracking + count dedup was added after that: YOLO now runs with a
+built-in ByteTrack tracker (`persist=True`) instead of plain per-frame
+detection, assigning each physical object a stable `track_id` while it
+stays in view. Stats count unique objects (one `track_id` = one count),
+not raw per-frame detections — verified live at 531 processed frames
+showing "Unique Objects Seen: 1" for one bottle continuously in view,
+versus the old behavior which would have shown ~531. An object that
+leaves frame and comes back gets a new id and is counted again — this is
+motion/position tracking, not identity recognition, so no biometric data
+is stored. Found and fixed one real bug along the way: the CSV log's
+column schema changed (added `track_id`), so `stats.append_to_log_file()`
+now detects a header mismatch against an existing `detections.csv` and
+archives the old file by timestamp instead of corrupting it with
+misaligned columns.

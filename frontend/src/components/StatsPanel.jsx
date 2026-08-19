@@ -19,11 +19,15 @@ export default function StatsPanel() {
       <div>
         <h3 className="text-sm font-semibold text-gray-300 mb-2">Statistics</h3>
         <div className="grid grid-cols-2 gap-2">
-          <StatCard label="Total Objects" value={totalObjects} />
+          <StatCard label="Unique Objects Seen" value={totalObjects} />
           <StatCard label="Frames" value={currentStats?.frame_count ?? 0} />
           <StatCard label="Active FPS" value={currentStats?.active_fps?.toFixed(1) ?? "0.0"} />
           <StatCard label="Avg Inference" value={`${currentStats?.avg_inference_ms?.toFixed(0) ?? 0}ms`} />
         </div>
+        <p className="text-xs text-gray-500 mt-1">
+          Each object is counted once while continuously in view (tracked by motion, not
+          identity) — leaving and re-entering frame counts as a new object.
+        </p>
       </div>
 
       {Object.keys(byClass).length > 0 && (
@@ -39,7 +43,7 @@ export default function StatsPanel() {
 
       {pieData.length > 0 && (
         <div>
-          <h4 className="text-xs font-semibold text-gray-400 mb-1">Class Distribution</h4>
+          <h4 className="text-xs font-semibold text-gray-400 mb-1">Unique Objects by Class</h4>
           <ResponsiveContainer width="100%" height={160}>
             <PieChart>
               <Pie data={pieData} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={60}>

@@ -41,9 +41,12 @@ def _parse_response(text):
 
 
 class CarAnalyzer:
-    """Analyzes cropped car images via Ollama. Caches results by matching
-    bbox center/area across frames so the same car isn't re-analyzed every
-    frame (no persistent object tracking, just a proximity heuristic)."""
+    """Analyzes cropped car images via Ollama. Caches results by the
+    detector's track_id so the same physical car isn't re-analyzed every
+    frame while it stays in view. Falls back to a bbox center/area
+    proximity match for the rare case a detection has no track_id yet
+    (e.g. the first frame or two of a brand-new track, before ByteTrack
+    confirms it)."""
 
     def __init__(self, base_url=config.OLLAMA_BASE_URL, model=config.OLLAMA_MODEL,
                  timeout=config.OLLAMA_TIMEOUT_SECONDS, center_tolerance_px=60,
@@ -54,17 +57,28 @@ class CarAnalyzer:
         self.center_tolerance_px = center_tolerance_px
         self.area_change_tolerance = area_change_tolerance
         self.cache_ttl_seconds = cache_ttl_seconds
-        self._cache = []  # list of {center, area, result, last_seen}
+        self._cache_by_track = {}  # track_id -> {result, last_seen}
+        self._cache_fallback = []  # [{center, area, result, last_seen}, ...] for untracked detections
 
     def peek(self, detection):
         """Non-triggering cache lookup for use on the hot path (drawing
         labels). Returns a cached result dict or None; never calls Ollama."""
-        return self._find_cached(tuple(detection["center"]), detection["area"])
+        return self._find_cached(detection)
 
-    def _find_cached(self, center, area):
+    def _find_cached(self, detection):
         now = time.time()
-        self._cache = [c for c in self._cache if now - c["last_seen"] < self.cache_ttl_seconds]
-        for entry in self._cache:
+        track_id = detection.get("track_id")
+
+        if track_id is not None:
+            entry = self._cache_by_track.get(track_id)
+            if entry and now - entry["last_seen"] < self.cache_ttl_seconds:
+                entry["last_seen"] = now
+                return entry["result"]
+            return None
+
+        center, area = tuple(detection["center"]), detection["area"]
+        self._cache_fallback = [c for c in self._cache_fallback if now - c["last_seen"] < self.cache_ttl_seconds]
+        for entry in self._cache_fallback:
             dx = center[0] - entry["center"][0]
             dy = center[1] - entry["center"][1]
             dist = (dx * dx + dy * dy) ** 0.5
@@ -76,22 +90,29 @@ class CarAnalyzer:
                 return entry["result"]
         return None
 
-    def _cache_result(self, center, area, result):
-        self._cache.append({"center": center, "area": area, "result": result, "last_seen": time.time()})
+    def _cache_result(self, detection, result):
+        now = time.time()
+        track_id = detection.get("track_id")
+        if track_id is not None:
+            self._cache_by_track[track_id] = {"result": result, "last_seen": now}
+        else:
+            self._cache_fallback.append({
+                "center": tuple(detection["center"]), "area": detection["area"],
+                "result": result, "last_seen": now,
+            })
 
     def analyze(self, frame, detection):
         """detection: one item from Detector.detect()['detections'] with
         class == 'car'/'truck'/'bus'. Returns
-        {car_id, model, color, confidence, analysis_time_ms}."""
+        {car_id, track_id, model, color, confidence, analysis_time_ms}."""
         start = time.perf_counter()
-        center = tuple(detection["center"])
-        area = detection["area"]
 
-        cached = self._find_cached(center, area)
+        cached = self._find_cached(detection)
         if cached is not None:
             return {
                 **cached,
                 "car_id": detection["id"],
+                "track_id": detection.get("track_id"),
                 "analysis_time_ms": round((time.perf_counter() - start) * 1000, 2),
                 "cached": True,
             }
@@ -118,11 +139,12 @@ class CarAnalyzer:
             return self._unknown(detection, start)
 
         result = {"model": model_name, "color": color, "confidence": detection["confidence"]}
-        self._cache_result(center, area, result)
+        self._cache_result(detection, result)
 
         return {
             **result,
             "car_id": detection["id"],
+            "track_id": detection.get("track_id"),
             "analysis_time_ms": round((time.perf_counter() - start) * 1000, 2),
             "cached": False,
         }
@@ -130,6 +152,7 @@ class CarAnalyzer:
     def _unknown(self, detection, start):
         return {
             "car_id": detection["id"],
+            "track_id": detection.get("track_id"),
             "model": "Unknown",
             "color": "Unknown",
             "confidence": detection["confidence"],

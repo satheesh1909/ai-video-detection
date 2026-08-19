@@ -53,6 +53,29 @@ colors are generated deterministically per class name (hash → hue, see
 `utils.class_color`) instead of a fixed palette, since the class set isn't
 fixed-size anymore.
 
+## Object tracking / count dedup
+
+`Detector.detect()` runs YOLO's built-in ByteTrack (`model.track(...,
+persist=True, tracker="bytetrack.yaml")`) instead of plain per-frame
+`predict()`, so each physical object gets a stable `track_id` across
+consecutive frames — the same person standing in frame for 30 seconds is
+one `track_id`, not one detection per frame. `StatsAggregator.by_class`
+counts unique `track_id`s per class (cumulative for the session, cleared
+on reset), not raw detections; `total_detections` in the API is the sum
+of that, and a separate internal raw-per-frame count still backs
+`avg_confidence_by_class`. `CarAnalyzer` also caches by `track_id` now
+(falls back to its old bbox-proximity heuristic only for the rare
+detection with no `track_id` yet, e.g. the first frame or two of a
+brand-new track). An object that leaves frame and returns gets a new
+`track_id` and is counted again — this is motion/position tracking
+(ByteTrack), not face/identity recognition, so no biometric data is
+stored or matched.
+
+The `lap` package (ByteTrack's linear-assignment dependency) is in
+`requirements.txt`; if you're on an older venv missing it, ultralytics
+will auto-install it on first `track()` call, but running `setup.ps1`
+avoids that first-run delay.
+
 ## Endpoints
 
 See `app.py` — `/api/health`, `/api/classes`, `/api/config` (GET/POST),

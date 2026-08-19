@@ -3,6 +3,7 @@ flask-cors
 opencv-python
 numpy
 ultralytics
+lap
 requests
 # torch is installed separately (CUDA build) — see setup.ps1.
 # Installing ultralytics above will pull in a CPU-only torch as a

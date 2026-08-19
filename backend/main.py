@@ -89,7 +89,7 @@ def capture_loop(state: AppState, camera: Camera, detector: Detector, stats: Sta
                 cached = analyzer.peek(det)
                 if cached is not None:
                     car_lookup[det["id"]] = cached
-                    car_details.append({**cached, "car_id": det["id"]})
+                    car_details.append({**cached, "car_id": det["id"], "track_id": det.get("track_id")})
 
         annotated = utils.draw_detections(frame.copy(), result["detections"], car_lookup)
         jpeg_bytes = utils.encode_jpeg(annotated)
