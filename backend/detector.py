@@ -1,0 +1,84 @@
+"""YOLOv8 object detection wrapper."""
+import time
+from datetime import datetime, timezone
+
+from ultralytics import YOLO
+
+import config
+
+
+class Detector:
+    def __init__(self, model_path=config.YOLO_MODEL, device=config.DEVICE,
+                 confidence=config.CONFIDENCE_THRESHOLD, iou=config.IOU_THRESHOLD):
+        self.model = YOLO(model_path)
+        self.device = device
+        self.confidence = confidence
+        self.iou = iou
+        self._frame_counter = 0
+
+    def detect(self, frame, classes=None):
+        """Run inference on a frame. `classes` is an optional list of class
+        name strings to filter to (e.g. ["car", "person"])."""
+        start = time.perf_counter()
+
+        class_ids = None
+        if classes:
+            name_to_id = {v: k for k, v in self.model.names.items()}
+            class_ids = [name_to_id[c] for c in classes if c in name_to_id]
+
+        results = self.model.predict(
+            frame,
+            conf=self.confidence,
+            iou=self.iou,
+            device=self.device,
+            classes=class_ids,
+            verbose=False,
+        )[0]
+
+        inference_time_ms = (time.perf_counter() - start) * 1000
+        self._frame_counter += 1
+
+        detections = []
+        for i, box in enumerate(results.boxes):
+            x1, y1, x2, y2 = box.xyxy[0].tolist()
+            cls_id = int(box.cls[0].item())
+            conf = float(box.conf[0].item())
+            cx, cy = (x1 + x2) / 2, (y1 + y2) / 2
+            area = (x2 - x1) * (y2 - y1)
+            detections.append({
+                "id": f"det_{self._frame_counter:06d}_{i:03d}",
+                "class": self.model.names[cls_id],
+                "confidence": round(conf, 4),
+                "bbox": [round(x1), round(y1), round(x2), round(y2)],
+                "center": [round(cx), round(cy)],
+                "area": round(area),
+            })
+
+        return {
+            "detections": detections,
+            "frame_id": self._frame_counter,
+            "timestamp": datetime.now(timezone.utc).isoformat(timespec="milliseconds"),
+            "inference_time_ms": round(inference_time_ms, 2),
+        }
+
+
+if __name__ == "__main__":
+    import cv2
+    from camera import Camera
+
+    detector = Detector()
+    with Camera() as cam:
+        frame = cam.capture_frame()
+        if frame is None:
+            print("FAIL: no frame captured")
+        else:
+            result = detector.detect(frame, classes=config.YOLO_CLASSES)
+            print(f"OK: {len(result['detections'])} detections in {result['inference_time_ms']}ms")
+            for d in result["detections"]:
+                print(f"  {d['class']} conf={d['confidence']} bbox={d['bbox']}")
+                x1, y1, x2, y2 = d["bbox"]
+                cv2.rectangle(frame, (x1, y1), (x2, y2), (0, 255, 0), 2)
+                cv2.putText(frame, f"{d['class']} {d['confidence']:.2f}", (x1, y1 - 8),
+                            cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 255, 0), 2)
+            cv2.imwrite("logs/test_detection.jpg", frame)
+            print("Saved logs/test_detection.jpg")

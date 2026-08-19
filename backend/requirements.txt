@@ -4,3 +4,6 @@ opencv-python
 numpy
 ultralytics
 requests
+# torch is installed separately (CUDA build) — see setup.ps1.
+# Installing ultralytics above will pull in a CPU-only torch as a
+# dependency; setup.ps1 reinstalls the pinned CUDA build afterward.
